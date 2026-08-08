@@ -50,3 +50,12 @@ export function ArrowIcon(props: IconProps) {
 export function MenuIcon(props: IconProps) {
   return <svg {...base} {...props}><path d="M4 7h16M4 12h16M4 17h16"/></svg>;
 }
+export function UsersIcon(props: IconProps) {
+  return <svg {...base} {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+}
+export function SwapIcon(props: IconProps) {
+  return <svg {...base} {...props}><path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></svg>;
+}
+export function IdIcon(props: IconProps) {
+  return <svg {...base} {...props}><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16c.8-2 5.2-2 6 0M14 10h4M14 14h4"/></svg>;
+}

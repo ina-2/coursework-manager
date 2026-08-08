@@ -6,7 +6,8 @@ export const taskRepository = {
   load(fallback: CourseworkTask[]) {
     try {
       const value = window.localStorage.getItem(STORAGE_KEY);
-      return value ? (JSON.parse(value) as CourseworkTask[]) : fallback;
+      const tasks = value ? (JSON.parse(value) as CourseworkTask[]) : fallback;
+      return tasks.map((task) => ({ ...task, maxScore: task.maxScore ?? 100 }));
     } catch {
       return fallback;
     }

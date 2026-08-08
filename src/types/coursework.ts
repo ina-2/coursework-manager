@@ -1,5 +1,6 @@
 export type TaskStatus = "todo" | "submitted";
 export type TaskPriority = "high" | "medium" | "low";
+export type UserRole = "student" | "teacher";
 
 export type Course = {
   id: string;
@@ -9,6 +10,7 @@ export type Course = {
   softColor: string;
   room: string;
   schedule: string;
+  memberIds: string[];
 };
 
 export type CourseworkTask = {
@@ -16,7 +18,9 @@ export type CourseworkTask = {
   title: string;
   courseId: string;
   dueAt: string;
-  priority: TaskPriority;
+  priority?: TaskPriority;
+  score?: number;
+  maxScore: number;
   status: TaskStatus;
   note?: string;
   submissionText?: string;
@@ -26,7 +30,7 @@ export type CourseworkTask = {
 
 export type TaskDraft = Pick<
   CourseworkTask,
-  "title" | "courseId" | "dueAt" | "priority" | "note"
+  "title" | "courseId" | "dueAt" | "score" | "maxScore" | "note"
 >;
 
 export type CalendarEvent = {
@@ -36,4 +40,29 @@ export type CalendarEvent = {
   startsAt: string;
   endsAt: string;
   location: string;
+};
+
+export type UserProfile = {
+  id: string;
+  name: string;
+  role: UserRole;
+  avatarUrl: string;
+  bio: string;
+};
+
+export type GroupTask = {
+  id: string;
+  groupId: string;
+  title: string;
+  dueAt: string;
+  assigneeIds: string[];
+  progressByUserId: Record<string, number>;
+};
+
+export type StudyGroup = {
+  id: string;
+  name: string;
+  courseId: string;
+  color: string;
+  memberIds: string[];
 };

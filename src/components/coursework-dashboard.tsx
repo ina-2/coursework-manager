@@ -1,25 +1,26 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { calendarEvents, courses, initialTasks } from "@/models/seed-data";
+import { calendarEvents, courses as seedCourses, initialGroups, initialGroupTasks, initialTasks, users } from "@/models/seed-data";
+import { courseRepository } from "@/repositories/course-repository";
+import { groupRepository } from "@/repositories/group-repository";
 import { taskRepository } from "@/repositories/task-repository";
 import { createTask, filterTasks, formatDueDate, getDaysUntil, sortByDueDate } from "@/services/coursework-service";
-import type { CourseworkTask, TaskDraft } from "@/types/coursework";
-import { ArrowIcon, BellIcon, BookIcon, CalendarIcon, CheckIcon, ClockIcon, CloseIcon, GridIcon, MenuIcon, PlusIcon, SearchIcon, TrashIcon } from "./icons";
+import { averageProgress, createGroupTask, tasksForCalendar } from "@/services/group-service";
+import type { Course, CourseworkTask, GroupTask, StudyGroup, TaskDraft, UserProfile } from "@/types/coursework";
+import { ArrowIcon, BellIcon, BookIcon, CalendarIcon, CheckIcon, ClockIcon, CloseIcon, GridIcon, IdIcon, MenuIcon, PlusIcon, SearchIcon, SwapIcon, TrashIcon, UsersIcon } from "./icons";
 import styles from "./coursework-dashboard.module.css";
 
-type View = "dashboard" | "tasks" | "courses" | "calendar" | "teacher" | "submission";
+type View = "dashboard" | "tasks" | "courses" | "calendar" | "groups" | "teacher" | "submission";
 type StatusFilter = "all" | "todo" | "submitted";
 
-const navItems: { id: Exclude<View, "submission">; label: string; icon: typeof GridIcon }[] = [
-  { id: "dashboard", label: "ホーム", icon: GridIcon },
-  { id: "tasks", label: "課題", icon: CheckIcon },
-  { id: "courses", label: "授業", icon: BookIcon },
-  { id: "calendar", label: "カレンダー", icon: CalendarIcon },
-  { id: "teacher", label: "課題を出す", icon: PlusIcon },
+const baseNav: { id: Exclude<View, "submission" | "teacher">; label: string; icon: typeof GridIcon }[] = [
+  { id: "dashboard", label: "ホーム", icon: GridIcon }, { id: "tasks", label: "課題", icon: CheckIcon },
+  { id: "courses", label: "授業", icon: BookIcon }, { id: "calendar", label: "カレンダー", icon: CalendarIcon },
+  { id: "groups", label: "グループ", icon: UsersIcon },
 ];
-
-const emptyDraft: TaskDraft = { title: "", courseId: courses[0].id, dueAt: "2026-08-15T23:59", priority: "medium", note: "" };
+const emptyDraft: TaskDraft = { title: "", courseId: seedCourses[0].id, dueAt: "2026-08-15T23:59", score: 0, maxScore: 100, note: "" };
 
 function dueLabel(task: CourseworkTask) {
   if (task.status === "submitted") return "提出済み";
@@ -32,6 +33,10 @@ function dueLabel(task: CourseworkTask) {
 
 export function CourseworkDashboard() {
   const [tasks, setTasks] = useState(initialTasks);
+  const [courseList, setCourseList] = useState(seedCourses);
+  const [groups, setGroups] = useState(initialGroups);
+  const [groupTasks, setGroupTasks] = useState(initialGroupTasks);
+  const [currentUserId, setCurrentUserId] = useState("stu-inagaki-01");
   const [view, setView] = useState<View>("dashboard");
   const [query, setQuery] = useState("");
   const [courseFilter, setCourseFilter] = useState("all");
@@ -43,142 +48,100 @@ export function CourseworkDashboard() {
   const [teacherNotice, setTeacherNotice] = useState("");
   const [isReady, setIsReady] = useState(false);
 
+  const currentUser = users.find((user) => user.id === currentUserId)!;
+  const isTeacher = currentUser.role === "teacher";
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTasks(taskRepository.load(initialTasks));
-    setIsReady(true);
+    setCourseList(courseRepository.load(seedCourses));
+    const groupState = groupRepository.load({ groups: initialGroups, tasks: initialGroupTasks });
+    setGroups(groupState.groups); setGroupTasks(groupState.tasks); setIsReady(true);
   }, []);
+  useEffect(() => { if (isReady) taskRepository.save(tasks); }, [tasks, isReady]);
+  useEffect(() => { if (isReady) courseRepository.save(courseList); }, [courseList, isReady]);
+  useEffect(() => { if (isReady) groupRepository.save({ groups, tasks: groupTasks }); }, [groups, groupTasks, isReady]);
 
-  useEffect(() => {
-    if (isReady) taskRepository.save(tasks);
-  }, [tasks, isReady]);
-
-  const visibleTasks = useMemo(() => filterTasks(tasks, courses, query, courseFilter, statusFilter), [tasks, query, courseFilter, statusFilter]);
+  const visibleTasks = useMemo(() => filterTasks(tasks, courseList, query, courseFilter, statusFilter), [tasks, courseList, query, courseFilter, statusFilter]);
   const todoTasks = sortByDueDate(tasks.filter((task) => task.status === "todo"));
-  const submittedCount = tasks.filter((task) => task.status === "submitted").length;
-  const progress = tasks.length ? Math.round((submittedCount / tasks.length) * 100) : 0;
   const selectedTask = tasks.find((task) => task.id === selectedTaskId);
+  const progress = tasks.length ? Math.round(tasks.filter((task) => task.status === "submitted").length / tasks.length * 100) : 0;
 
-  function updateTask(id: string, patch: Partial<CourseworkTask>) {
-    setTasks((current) => current.map((task) => task.id === id ? { ...task, ...patch } : task));
-  }
+  function changeView(next: View) { if (next === "teacher" && !isTeacher) return; setView(next); setIsMenuOpen(false); setTeacherNotice(""); if (next === "tasks") setStatusFilter("todo"); }
+  function switchAccount(id: string) { const user = users.find((item) => item.id === id)!; setCurrentUserId(id); if (user.role === "student" && view === "teacher") setView("dashboard"); }
+  function updateTask(id: string, patch: Partial<CourseworkTask>) { setTasks((all) => all.map((task) => task.id === id ? { ...task, ...patch } : task)); }
+  function publishTask(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (!isTeacher || !draft.title.trim()) return; const task = createTask({ ...draft, title: draft.title.trim() }); setTasks((all) => [task, ...all]); setDraft({ ...emptyDraft, courseId: courseList[0].id }); setTeacherNotice(`「${task.title}」を公開し、学生の課題一覧とカレンダーへ反映しました。`); }
+  function addCourse(course: Course) { if (!isTeacher) return; setCourseList((all) => [...all, course]); setDraft((current) => ({ ...current, courseId: course.id })); setTeacherNotice(`「${course.name}」を新しい授業として追加しました。`); }
+  function openSubmission(task: CourseworkTask) { setSelectedTaskId(task.id); setSubmissionText(task.submissionText ?? ""); setView("submission"); setIsMenuOpen(false); }
+  function submitAssignment(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (!selectedTask || isTeacher) return; updateTask(selectedTask.id, { status: "submitted", submissionText: submissionText.trim(), submittedAt: new Date().toISOString() }); }
 
-  function publishTask(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!draft.title.trim()) return;
-    const task = createTask({ ...draft, title: draft.title.trim() });
-    setTasks((current) => [task, ...current]);
-    setDraft(emptyDraft);
-    setTeacherNotice(`「${task.title}」を学生に公開し、カレンダーへ反映しました。`);
-  }
+  const pageTitle = { dashboard: isTeacher ? "クラスの状況を確認しましょう" : "おはようございます、俊介さん", tasks: "課題一覧", courses: "授業一覧", calendar: "カレンダー", groups: "グループ活動", teacher: "授業・課題を追加", submission: "課題を提出する" }[view];
 
-  function openSubmission(task: CourseworkTask) {
-    setSelectedTaskId(task.id);
-    setSubmissionText(task.submissionText ?? "");
-    setView("submission");
-    setIsMenuOpen(false);
-  }
-
-  function submitAssignment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selectedTask) return;
-    updateTask(selectedTask.id, { status: "submitted", submissionText: submissionText.trim(), submittedAt: new Date().toISOString() });
-  }
-
-  function changeView(nextView: View) {
-    setView(nextView);
-    setIsMenuOpen(false);
-    setTeacherNotice("");
-    if (nextView === "tasks") setStatusFilter("todo");
-  }
-
-  const pageTitle = {
-    dashboard: "おはようございます、俊介さん",
-    tasks: "課題一覧",
-    courses: "授業一覧",
-    calendar: "カレンダー",
-    teacher: "課題を出す",
-    submission: "課題を提出する",
-  }[view];
-
-  return (
-    <div className={styles.appShell}>
-      <header className={styles.globalHeader}>
-        <button className={styles.menuButton} onClick={() => setIsMenuOpen(true)} aria-label="メニューを開く"><MenuIcon /></button>
-        <button className={styles.headerBrand} onClick={() => changeView("dashboard")}><span className={styles.brandMark}><span /></span><span>Campus<span>Flow</span></span></button>
-        <nav className={`${styles.topNav} ${isMenuOpen ? styles.topNavOpen : ""}`} aria-label="メインメニュー">
-          <button className={styles.mobileClose} onClick={() => setIsMenuOpen(false)} aria-label="メニューを閉じる"><CloseIcon /></button>
-          {navItems.map((item) => { const Icon = item.icon; return <button key={item.id} className={view === item.id || (view === "submission" && item.id === "tasks") ? styles.activeTopNav : ""} onClick={() => changeView(item.id)}><Icon />{item.label}{item.id === "tasks" && todoTasks.length > 0 && <span>{todoTasks.length}</span>}</button>; })}
-        </nav>
-        <label className={styles.headerSearch}><SearchIcon /><input value={query} onChange={(event) => setQuery(event.target.value)} onFocus={() => view !== "tasks" && changeView("tasks")} placeholder="課題を検索..." /></label>
-        <button className={styles.iconButton} aria-label="通知"><BellIcon /><span /></button>
-        <div className={styles.headerAvatar}>SI</div>
-      </header>
-
-      {isMenuOpen && <button className={styles.backdrop} onClick={() => setIsMenuOpen(false)} aria-label="メニューを閉じる" />}
-
-      <div className={styles.workspace}>
-        <aside className={styles.utilitySidebar}>
-          <div className={styles.profileCard}><div className={styles.avatar}>SI</div><div><strong>稲垣 俊介</strong><span>学生アカウント</span></div></div>
-          <section><span className={styles.sidebarLabel}>TODAY</span><h2>今日の予定</h2><div className={styles.noSchedule}><CalendarIcon /><p>今日は授業がありません</p></div></section>
-          <section><span className={styles.sidebarLabel}>UP NEXT</span><h2>次の締切</h2>{todoTasks.slice(0, 2).map((task) => { const course = courses.find((item) => item.id === task.courseId)!; return <button className={styles.sideTask} key={task.id} onClick={() => openSubmission(task)}><span style={{ background: course.color }} /><div><strong>{task.title}</strong><small>{dueLabel(task)}</small></div><ArrowIcon /></button>; })}</section>
-          <div className={styles.sidebarSlot}><PlusIcon /><span>補助機能を追加できるスペース</span></div>
-        </aside>
-
-        <main className={styles.main}>
-          <div className={styles.content}>
-            <div className={styles.pageHeading}><div><p>{view === "dashboard" ? "2026年8月8日 土曜日" : "CampusFlow"}</p><h1>{pageTitle}</h1>{view === "dashboard" && <span>今日も少しずつ進めていきましょう。</span>}</div>{view === "tasks" && <button className={styles.secondaryAdd} onClick={() => changeView("teacher")}><PlusIcon />課題を作成</button>}</div>
-
-            {view === "dashboard" && <DashboardOverview tasks={tasks} todoTasks={todoTasks} progress={progress} onViewTasks={() => changeView("tasks")} onOpenTask={openSubmission} />}
-            {view === "tasks" && <TaskList tasks={visibleTasks} query={query} courseFilter={courseFilter} statusFilter={statusFilter} onCourseFilter={setCourseFilter} onStatusFilter={setStatusFilter} onOpen={openSubmission} onDelete={(id) => setTasks((current) => current.filter((task) => task.id !== id))} />}
-            {view === "courses" && <CourseList tasks={tasks} onSelect={(id) => { setCourseFilter(id); changeView("tasks"); }} />}
-            {view === "calendar" && <CalendarView tasks={tasks} onOpenTask={openSubmission} />}
-            {view === "teacher" && <TeacherAssignmentForm draft={draft} notice={teacherNotice} onDraft={setDraft} onSubmit={publishTask} />}
-            {view === "submission" && selectedTask && <SubmissionView task={selectedTask} text={submissionText} onText={setSubmissionText} onSubmit={submitAssignment} onBack={() => changeView("tasks")} />}
-          </div>
-        </main>
-      </div>
+  return <div className={styles.appShell}>
+    <header className={styles.globalHeader}>
+      <button className={styles.menuButton} onClick={() => setIsMenuOpen(true)} aria-label="メニューを開く"><MenuIcon /></button>
+      <button className={styles.headerBrand} onClick={() => changeView("dashboard")}><span className={styles.brandMark}><span /></span><span>Campus<span>Flow</span></span></button>
+      <nav className={`${styles.topNav} ${isMenuOpen ? styles.topNavOpen : ""}`} aria-label="メインメニュー"><button className={styles.mobileClose} onClick={() => setIsMenuOpen(false)} aria-label="メニューを閉じる"><CloseIcon /></button>{baseNav.map((item) => { const Icon = item.icon; return <button key={item.id} className={view === item.id || (view === "submission" && item.id === "tasks") ? styles.activeTopNav : ""} onClick={() => changeView(item.id)}><Icon />{item.label}{item.id === "tasks" && todoTasks.length > 0 && <span>{todoTasks.length}</span>}</button>; })}{isTeacher && <button className={view === "teacher" ? styles.activeTopNav : ""} onClick={() => changeView("teacher")}><PlusIcon />授業・課題を追加</button>}</nav>
+      <label className={styles.headerSearch}><SearchIcon /><input value={query} onChange={(event) => setQuery(event.target.value)} onFocus={() => view !== "tasks" && changeView("tasks")} placeholder="課題を検索..." /></label>
+      <button className={styles.iconButton} aria-label="通知"><BellIcon /><span /></button>
+      <div className={styles.accountSwitcher}><Image src={currentUser.avatarUrl} width={34} height={34} alt="" /><select aria-label="アカウントを切り替える" value={currentUserId} onChange={(event) => switchAccount(event.target.value)}>{users.filter((user) => user.id === "stu-inagaki-01" || user.id === "tch-sato-01").map((user) => <option key={user.id} value={user.id}>{user.name}（{user.role === "teacher" ? "教師" : "学生"}）</option>)}</select><SwapIcon /></div>
+    </header>
+    {isMenuOpen && <button className={styles.backdrop} onClick={() => setIsMenuOpen(false)} aria-label="メニューを閉じる" />}
+    <div className={styles.workspace}>
+      <ProfileSidebar user={currentUser} todoTasks={todoTasks} courses={courseList} onOpen={openSubmission} />
+      <main className={styles.main}><div className={styles.content}>
+        <div className={styles.pageHeading}><div><p>{currentUser.role === "teacher" ? "TEACHER ACCOUNT" : "STUDENT ACCOUNT"} ・ 2026年8月8日</p><h1>{pageTitle}</h1>{view === "dashboard" && <span>{currentUser.bio}</span>}</div>{isTeacher && view === "tasks" && <button className={styles.secondaryAdd} onClick={() => changeView("teacher")}><PlusIcon />新しい課題</button>}</div>
+        {view === "dashboard" && <DashboardOverview tasks={tasks} todoTasks={todoTasks} progress={progress} courses={courseList} isTeacher={isTeacher} onViewTasks={() => changeView("tasks")} onOpenTask={openSubmission} />}
+        {view === "tasks" && <TaskList tasks={visibleTasks} courses={courseList} query={query} courseFilter={courseFilter} statusFilter={statusFilter} isTeacher={isTeacher} onCourseFilter={setCourseFilter} onStatusFilter={setStatusFilter} onOpen={openSubmission} onDelete={(id) => setTasks((all) => all.filter((task) => task.id !== id))} />}
+        {view === "courses" && <CourseList courses={courseList} tasks={tasks} onSelect={(id) => { setCourseFilter(id); changeView("tasks"); }} />}
+        {view === "calendar" && <CalendarView tasks={tasks} courses={courseList} groups={groups} groupTasks={groupTasks} user={currentUser} onOpenTask={openSubmission} />}
+        {view === "groups" && <GroupWorkspace groups={groups} setGroups={setGroups} tasks={groupTasks} setTasks={setGroupTasks} courses={courseList} setCourses={setCourseList} currentUser={currentUser} />}
+        {view === "teacher" && isTeacher && <TeacherWorkspace courses={courseList} draft={draft} notice={teacherNotice} onDraft={setDraft} onPublish={publishTask} onAddCourse={addCourse} />}
+        {view === "submission" && selectedTask && <SubmissionView task={selectedTask} course={courseList.find((item) => item.id === selectedTask.courseId)!} text={submissionText} isTeacher={isTeacher} onText={setSubmissionText} onSubmit={submitAssignment} onBack={() => changeView("tasks")} />}
+      </div></main>
     </div>
-  );
+  </div>;
 }
 
-function DashboardOverview({ tasks, todoTasks, progress, onViewTasks, onOpenTask }: { tasks: CourseworkTask[]; todoTasks: CourseworkTask[]; progress: number; onViewTasks: () => void; onOpenTask: (task: CourseworkTask) => void }) {
-  const urgent = todoTasks.filter((task) => getDaysUntil(task.dueAt) <= 7);
-  return <><section className={styles.statGrid}>
-    <div className={styles.statCard}><span className={styles.statIconGreen}><CheckIcon /></span><div><p>未提出の課題</p><strong>{todoTasks.length}<small>件</small></strong><span>うち{urgent.length}件が7日以内</span></div></div>
-    <div className={styles.statCard}><span className={styles.statIconOrange}><ClockIcon /></span><div><p>今週の締切</p><strong>{urgent.length}<small>件</small></strong><span>早めに取りかかろう</span></div></div>
-    <div className={styles.statCard}><span className={styles.statIconBlue}><BookIcon /></span><div><p>履修中の授業</p><strong>{courses.length}<small>科目</small></strong><span>今学期</span></div></div>
-    <div className={`${styles.statCard} ${styles.progressCard}`}><div><p>課題の進捗</p><strong>{progress}<small>%</small></strong><span>{tasks.filter((task) => task.status === "submitted").length} / {tasks.length} 完了</span></div><div className={styles.progressRing} style={{ "--progress": `${progress * 3.6}deg` } as React.CSSProperties}><span /></div></div>
-  </section><section className={styles.dashboardGrid}><div className={styles.panel}><div className={styles.panelHeader}><div><span className={styles.eyebrow}>UP NEXT</span><h2>締切が近い課題</h2></div><button onClick={onViewTasks}>すべて見る<ArrowIcon /></button></div><div>{todoTasks.slice(0, 4).map((task) => <TaskRow key={task.id} task={task} onOpen={() => onOpenTask(task)} />)}</div></div><div className={styles.panel}><div className={styles.panelHeader}><div><span className={styles.eyebrow}>WORKFLOW</span><h2>提出までの流れ</h2></div></div><div className={styles.workflow}><span>1</span><div><strong>課題を確認</strong><p>期限と提出内容を確認します</p></div><span>2</span><div><strong>提出内容を入力</strong><p>一覧やカレンダーから開けます</p></div><span>3</span><div><strong>提出完了</strong><p>進捗にすぐ反映されます</p></div></div></div></section></>;
+function ProfileSidebar({ user, todoTasks, courses, onOpen }: { user: UserProfile; todoTasks: CourseworkTask[]; courses: Course[]; onOpen: (task: CourseworkTask) => void }) {
+  return <aside className={styles.utilitySidebar}><div className={styles.profileExpanded}><Image src={user.avatarUrl} width={58} height={58} alt={`${user.name}のアイコン`} /><strong>{user.name}</strong><span className={user.role === "teacher" ? styles.teacherRole : styles.studentRole}>{user.role === "teacher" ? "教師" : "学生"}</span><small><IdIcon />{user.id}</small><p>{user.bio}</p></div><section><span className={styles.sidebarLabel}>UP NEXT</span><h2>次の締切</h2>{todoTasks.slice(0, 2).map((task) => { const course = courses.find((item) => item.id === task.courseId); return <button className={styles.sideTask} key={task.id} onClick={() => onOpen(task)}><span style={{ background: course?.color }} /><div><strong>{task.title}</strong><small>{dueLabel(task)}</small></div><ArrowIcon /></button>; })}</section><div className={styles.sidebarSlot}><PlusIcon /><span>補助機能を追加できるスペース</span></div></aside>;
 }
 
-function TaskRow({ task, onOpen, onDelete }: { task: CourseworkTask; onOpen: () => void; onDelete?: () => void }) {
+function DashboardOverview({ tasks, todoTasks, progress, courses, isTeacher, onViewTasks, onOpenTask }: { tasks: CourseworkTask[]; todoTasks: CourseworkTask[]; progress: number; courses: Course[]; isTeacher: boolean; onViewTasks: () => void; onOpenTask: (task: CourseworkTask) => void }) {
+  const graded = tasks.filter((task) => task.score !== undefined);
+  const points = graded.reduce((sum, task) => sum + (task.score ?? 0), 0); const max = graded.reduce((sum, task) => sum + task.maxScore, 0);
+  return <><section className={styles.statGrid}><div className={styles.statCard}><span className={styles.statIconGreen}><CheckIcon /></span><div><p>未提出の課題</p><strong>{todoTasks.length}<small>件</small></strong><span>学習中の課題</span></div></div><div className={styles.statCard}><span className={styles.statIconOrange}><ClockIcon /></span><div><p>今週の締切</p><strong>{todoTasks.filter((task) => getDaysUntil(task.dueAt) <= 7).length}<small>件</small></strong><span>7日以内</span></div></div><div className={styles.statCard}><span className={styles.statIconBlue}><BookIcon /></span><div><p>履修中の授業</p><strong>{courses.length}<small>科目</small></strong><span>今学期</span></div></div><div className={`${styles.statCard} ${styles.progressCard}`}><div><p>{isTeacher ? "採点済み" : "獲得点"}</p><strong>{isTeacher ? graded.length : points}<small>{isTeacher ? "件" : ` / ${max}点`}</small></strong><span>課題進捗 {progress}%</span></div><div className={styles.progressRing} style={{ "--progress": `${progress * 3.6}deg` } as React.CSSProperties}><span /></div></div></section><section className={styles.dashboardGrid}><div className={styles.panel}><div className={styles.panelHeader}><div><span className={styles.eyebrow}>UP NEXT</span><h2>締切が近い課題</h2></div><button onClick={onViewTasks}>すべて見る<ArrowIcon /></button></div>{todoTasks.slice(0, 4).map((task) => <TaskRow key={task.id} task={task} courses={courses} onOpen={() => onOpenTask(task)} />)}</div><div className={styles.panel}><div className={styles.panelHeader}><div><span className={styles.eyebrow}>ACCOUNT</span><h2>{isTeacher ? "教師モード" : "学生モード"}</h2></div></div><div className={styles.workflow}><span>1</span><div><strong>{isTeacher ? "授業・課題を作成" : "課題を確認"}</strong><p>役割に合わせた機能だけを表示します</p></div><span>2</span><div><strong>{isTeacher ? "配点を設定" : "課題を提出"}</strong><p>獲得点と満点を分けて管理できます</p></div><span>3</span><div><strong>グループで進行</strong><p>担当者ごとの進捗を確認できます</p></div></div></div></section></>;
+}
+
+function TaskRow({ task, courses, onOpen, onDelete }: { task: CourseworkTask; courses: Course[]; onOpen: () => void; onDelete?: () => void }) {
   const course = courses.find((item) => item.id === task.courseId)!;
-  return <article className={`${styles.fullTask} ${task.status === "submitted" ? styles.completedTask : ""}`}><button className={styles.taskOpenArea} onClick={onOpen}><span className={styles.coursePill} style={{ color: course.color, background: course.softColor }}>{course.shortName}</span><div className={styles.taskText}><strong>{task.title}</strong><span>{course.name}{task.note ? ` ・ ${task.note}` : ""}</span></div><span className={`${styles.priority} ${styles[task.priority]}`}>{task.priority === "high" ? "優先度 高" : task.priority === "medium" ? "優先度 中" : "優先度 低"}</span><div className={styles.dueDate}><strong className={getDaysUntil(task.dueAt) <= 2 && task.status === "todo" ? styles.urgent : ""}>{dueLabel(task)}</strong><span>{formatDueDate(task.dueAt)}</span></div><ArrowIcon /></button>{onDelete && <button className={styles.deleteButton} onClick={onDelete} aria-label={`${task.title}を削除`}><TrashIcon /></button>}</article>;
+  return <article className={`${styles.fullTask} ${task.status === "submitted" ? styles.completedTask : ""}`}><button className={styles.taskOpenArea} onClick={onOpen}><span className={styles.coursePill} style={{ color: course?.color, background: course?.softColor }}>{course?.shortName ?? "--"}</span><div className={styles.taskText}><strong>{task.title}</strong><span>{course?.name}{task.note ? ` ・ ${task.note}` : ""}</span></div><span className={styles.scorePill}>{task.score ?? "–"}<small> / {task.maxScore}点</small></span><div className={styles.dueDate}><strong className={getDaysUntil(task.dueAt) <= 2 && task.status === "todo" ? styles.urgent : ""}>{dueLabel(task)}</strong><span>{formatDueDate(task.dueAt)}</span></div><ArrowIcon /></button>{onDelete && <button className={styles.deleteButton} onClick={onDelete} aria-label={`${task.title}を削除`}><TrashIcon /></button>}</article>;
 }
 
-function TaskList({ tasks, query, courseFilter, statusFilter, onCourseFilter, onStatusFilter, onOpen, onDelete }: { tasks: CourseworkTask[]; query: string; courseFilter: string; statusFilter: StatusFilter; onCourseFilter: (value: string) => void; onStatusFilter: (value: StatusFilter) => void; onOpen: (task: CourseworkTask) => void; onDelete: (id: string) => void }) {
-  return <section className={styles.panel}><div className={styles.filters}><div className={styles.segmented}>{([['todo','未提出'],['submitted','提出済み'],['all','すべて']] as const).map(([value, label]) => <button key={value} className={statusFilter === value ? styles.activeSegment : ""} onClick={() => onStatusFilter(value)}>{label}</button>)}</div><select aria-label="授業で絞り込む" value={courseFilter} onChange={(event) => onCourseFilter(event.target.value)}><option value="all">すべての授業</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}</select></div>{tasks.length ? <div>{tasks.map((task) => <TaskRow key={task.id} task={task} onOpen={() => onOpen(task)} onDelete={() => onDelete(task.id)} />)}</div> : <div className={styles.emptyState}><SearchIcon /><h3>該当する課題がありません</h3><p>{query ? `「${query}」に一致する課題は見つかりませんでした。` : "条件を変えるか、新しい課題を追加してください。"}</p></div>}</section>;
+function TaskList({ tasks, courses, query, courseFilter, statusFilter, isTeacher, onCourseFilter, onStatusFilter, onOpen, onDelete }: { tasks: CourseworkTask[]; courses: Course[]; query: string; courseFilter: string; statusFilter: StatusFilter; isTeacher: boolean; onCourseFilter: (value: string) => void; onStatusFilter: (value: StatusFilter) => void; onOpen: (task: CourseworkTask) => void; onDelete: (id: string) => void }) {
+  return <section className={styles.panel}><div className={styles.filters}><div className={styles.segmented}>{([['todo','未提出'],['submitted','提出済み'],['all','すべて']] as const).map(([value,label]) => <button key={value} className={statusFilter === value ? styles.activeSegment : ""} onClick={() => onStatusFilter(value)}>{label}</button>)}</div><select value={courseFilter} onChange={(event) => onCourseFilter(event.target.value)}><option value="all">すべての授業</option>{courses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}</select></div>{tasks.length ? tasks.map((task) => <TaskRow key={task.id} task={task} courses={courses} onOpen={() => onOpen(task)} onDelete={isTeacher ? () => onDelete(task.id) : undefined} />) : <div className={styles.emptyState}><SearchIcon /><h3>該当する課題がありません</h3><p>{query ? `「${query}」に一致する課題は見つかりませんでした。` : "条件を変更してください。"}</p></div>}</section>;
 }
 
-function CourseList({ tasks, onSelect }: { tasks: CourseworkTask[]; onSelect: (id: string) => void }) {
-  return <section className={styles.courseGrid}>{courses.map((course) => { const count = tasks.filter((task) => task.courseId === course.id && task.status === "todo").length; return <button key={course.id} className={styles.courseCard} onClick={() => onSelect(course.id)}><div className={styles.courseTop} style={{ background: course.softColor }}><span style={{ background: course.color }}>{course.shortName}</span><ArrowIcon /></div><div className={styles.courseBody}><h2>{course.name}</h2><p><ClockIcon />{course.schedule}</p><p><BookIcon />{course.room}</p><div><span>{count}件の未提出課題</span><strong>課題を見る <ArrowIcon /></strong></div></div></button>; })}</section>;
+function CourseList({ courses, tasks, onSelect }: { courses: Course[]; tasks: CourseworkTask[]; onSelect: (id: string) => void }) { return <section className={styles.courseGrid}>{courses.map((course) => <button key={course.id} className={styles.courseCard} onClick={() => onSelect(course.id)}><div className={styles.courseTop} style={{ background: course.softColor }}><span style={{ background: course.color }}>{course.shortName}</span><ArrowIcon /></div><div className={styles.courseBody}><h2>{course.name}</h2><p><ClockIcon />{course.schedule}</p><p><BookIcon />{course.room}</p><div><span>{tasks.filter((task) => task.courseId === course.id).length}件の課題</span><strong>課題を見る <ArrowIcon /></strong></div></div></button>)}</section>; }
+
+function CalendarView({ tasks, courses, groups, groupTasks, user, onOpenTask }: { tasks: CourseworkTask[]; courses: Course[]; groups: StudyGroup[]; groupTasks: GroupTask[]; user: UserProfile; onOpenTask: (task: CourseworkTask) => void }) {
+  const [selectedDay, setSelectedDay] = useState(8); const [scope, setScope] = useState("all"); const days = Array.from({ length: 35 }, (_, i) => i - 4); const visibleGroupTasks = tasksForCalendar(groupTasks, scope, user.id);
+  const dayTasks = tasks.filter((task) => Number(task.dueAt.slice(5,7)) === 8 && Number(task.dueAt.slice(8,10)) === selectedDay); const dayGroupTasks = visibleGroupTasks.filter((task) => Number(task.dueAt.slice(8,10)) === selectedDay); const dayEvents = calendarEvents.filter((event) => Number(event.startsAt.slice(8,10)) === selectedDay);
+  return <div><div className={styles.calendarScope}><span>表示する予定</span><select value={scope} onChange={(event) => setScope(event.target.value)}><option value="all">自分の全予定（グループ含む）</option><option value="personal">グループを除く個人予定</option>{groups.filter((group) => group.memberIds.includes(user.id)).map((group) => <option key={group.id} value={group.id}>{group.name}のみ</option>)}</select></div><div className={styles.calendarLayout}><section className={styles.panel}><div className={styles.calendarHeader}><button>‹</button><h2>2026年 8月</h2><button>›</button></div><div className={styles.calendarGrid}>{["日","月","火","水","木","金","土"].map((day) => <strong key={day}>{day}</strong>)}{days.map((day,index) => { const valid=day>=1&&day<=31; const personal=valid?tasks.filter((task)=>Number(task.dueAt.slice(8,10))===day):[]; const collaborative=valid?visibleGroupTasks.filter((task)=>Number(task.dueAt.slice(8,10))===day):[]; return <button key={index} disabled={!valid} className={`${!valid?styles.outsideDay:""} ${day===8?styles.today:""} ${day===selectedDay?styles.selectedDay:""}`} onClick={()=>valid&&setSelectedDay(day)}><span>{valid?day:day<=0?31+day:day-31}</span>{personal.slice(0,1).map((task)=><small key={task.id}>{task.title}</small>)}{collaborative.slice(0,1).map((task)=><small key={task.id} className={styles.groupChip}>{task.title}</small>)}</button>; })}</div></section><aside className={styles.dayPanel}><span className={styles.eyebrow}>AUGUST 2026</span><h2>8月{selectedDay}日の予定</h2>{dayTasks.map((task)=>{const course=courses.find((item)=>item.id===task.courseId);return <button className={styles.dayItem} key={task.id} onClick={()=>onOpenTask(task)}><span style={{background:course?.color}}/><div><small>個人課題・{task.dueAt.slice(11)}</small><strong>{task.title}</strong><p>提出画面へ</p></div><ArrowIcon/></button>;})}{dayGroupTasks.map((task)=>{const group=groups.find((item)=>item.id===task.groupId);return <div className={styles.dayItem} key={task.id}><span style={{background:group?.color}}/><div><small>グループ課題・{task.dueAt.slice(11)}</small><strong>{task.title}</strong><p>{group?.name} ・ 進捗{averageProgress(task)}%</p></div></div>;})}{dayEvents.map((event)=><div className={styles.dayItem} key={event.id}><span/><div><small>授業・{event.startsAt.slice(11)}</small><strong>{event.title}</strong><p>{event.location}</p></div></div>)}{!dayTasks.length&&!dayGroupTasks.length&&!dayEvents.length&&<div className={styles.dayEmpty}><CalendarIcon/><p>予定はありません</p></div>}</aside></div></div>;
 }
 
-function CalendarView({ tasks, onOpenTask }: { tasks: CourseworkTask[]; onOpenTask: (task: CourseworkTask) => void }) {
-  const [selectedDay, setSelectedDay] = useState(8);
-  const days = Array.from({ length: 35 }, (_, index) => index - 4);
-  const selectedTasks = tasks.filter((task) => Number(task.dueAt.slice(5, 7)) === 8 && Number(task.dueAt.slice(8, 10)) === selectedDay);
-  const selectedEvents = calendarEvents.filter((event) => Number(event.startsAt.slice(5, 7)) === 8 && Number(event.startsAt.slice(8, 10)) === selectedDay);
-  return <div className={styles.calendarLayout}><section className={styles.panel}><div className={styles.calendarHeader}><button aria-label="前月">‹</button><h2>2026年 8月</h2><button aria-label="翌月">›</button></div><div className={styles.calendarGrid}>{["日", "月", "火", "水", "木", "金", "土"].map((day) => <strong key={day}>{day}</strong>)}{days.map((day, index) => { const valid = day >= 1 && day <= 31; const dayTasks = valid ? tasks.filter((task) => Number(task.dueAt.slice(5, 7)) === 8 && Number(task.dueAt.slice(8, 10)) === day) : []; const dayEvents = valid ? calendarEvents.filter((event) => Number(event.startsAt.slice(8, 10)) === day) : []; return <button key={index} disabled={!valid} className={`${!valid ? styles.outsideDay : ""} ${day === 8 ? styles.today : ""} ${day === selectedDay ? styles.selectedDay : ""}`} onClick={() => valid && setSelectedDay(day)}><span>{valid ? day : day <= 0 ? 31 + day : day - 31}</span>{dayTasks.slice(0, 2).map((task) => { const course = courses.find((item) => item.id === task.courseId)!; return <small key={task.id} style={{ borderColor: course.color, background: course.softColor }}>{task.title}</small>; })}{dayEvents.slice(0, 1).map((event) => <small key={event.id} className={styles.eventChip}>{event.startsAt.slice(11)} {event.title}</small>)}</button>; })}</div></section><aside className={styles.dayPanel}><span className={styles.eyebrow}>AUGUST 2026</span><h2>8月{selectedDay}日の予定</h2>{selectedTasks.length === 0 && selectedEvents.length === 0 && <div className={styles.dayEmpty}><CalendarIcon /><p>予定はありません</p></div>}{selectedTasks.map((task) => { const course = courses.find((item) => item.id === task.courseId)!; return <button className={styles.dayItem} key={task.id} onClick={() => onOpenTask(task)}><span style={{ background: course.color }} /><div><small>課題・{task.dueAt.slice(11)}</small><strong>{task.title}</strong><p>クリックして提出画面へ</p></div><ArrowIcon /></button>; })}{selectedEvents.map((event) => { const course = courses.find((item) => item.id === event.courseId)!; return <div className={styles.dayItem} key={event.id}><span style={{ background: course.color }} /><div><small>授業・{event.startsAt.slice(11)}–{event.endsAt.slice(11)}</small><strong>{event.title}</strong><p>{event.location}</p></div></div>; })}</aside></div>;
+function TeacherWorkspace({ courses, draft, notice, onDraft, onPublish, onAddCourse }: { courses: Course[]; draft: TaskDraft; notice: string; onDraft: (draft: TaskDraft) => void; onPublish: (event: FormEvent<HTMLFormElement>) => void; onAddCourse: (course: Course) => void }) {
+  const [tab,setTab]=useState<"task"|"course">("task"); const [courseName,setCourseName]=useState(""); const [room,setRoom]=useState(""); const [schedule,setSchedule]=useState(""); const course=courses.find((item)=>item.id===draft.courseId)!;
+  function submitCourse(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!courseName.trim())return;onAddCourse({id:crypto.randomUUID(),name:courseName.trim(),shortName:courseName.trim().slice(0,2).toUpperCase(),color:"#4f7f91",softColor:"#e3eef1",room,schedule,memberIds:[]});setCourseName("");setRoom("");setSchedule("");}
+  return <div><div className={styles.roleBanner}><IdIcon/><div><strong>教師アカウント限定</strong><span>学生アカウントからはこの画面を表示できません。</span></div></div><div className={styles.teacherTabs}><button className={tab==="task"?styles.activeSegment:""} onClick={()=>setTab("task")}>課題を追加</button><button className={tab==="course"?styles.activeSegment:""} onClick={()=>setTab("course")}>授業を追加</button></div>{notice&&<div className={styles.successNotice}><CheckIcon/>{notice}</div>}{tab==="task"?<div className={styles.formLayout}><form className={`${styles.panel} ${styles.teacherForm}`} onSubmit={onPublish}><div className={styles.formTitle}><span className={styles.eyebrow}>TEACHER VIEW</span><h2>新しい課題を作成</h2><p>配点は獲得点と満点を分けて設定できます。</p></div><label>課題名<input required value={draft.title} onChange={(e)=>onDraft({...draft,title:e.target.value})}/></label><label>授業<select value={draft.courseId} onChange={(e)=>onDraft({...draft,courseId:e.target.value})}>{courses.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label><div className={styles.formRow}><label>提出期限<input type="datetime-local" required value={draft.dueAt} onChange={(e)=>onDraft({...draft,dueAt:e.target.value})}/></label><div className={styles.scoreInputs}><label>獲得点（分子）<input type="number" min="0" value={draft.score??0} onChange={(e)=>onDraft({...draft,score:Number(e.target.value)})}/></label><span>/</span><label>満点（分母）<input type="number" min="1" required value={draft.maxScore} onChange={(e)=>onDraft({...draft,maxScore:Number(e.target.value)})}/></label></div></div><label>課題の説明<textarea rows={5} value={draft.note} onChange={(e)=>onDraft({...draft,note:e.target.value})}/></label><div className={styles.publishActions}><span>学生の課題一覧・カレンダーへ反映</span><button type="submit"><PlusIcon/>課題を公開</button></div></form><aside className={styles.previewCard}><span className={styles.eyebrow}>PREVIEW</span><h3>配点プレビュー</h3><div className={styles.previewCourse} style={{background:course?.softColor,color:course?.color}}>{course?.shortName}</div><strong>{draft.title||"課題名"}</strong><p>{course?.name}</p><div><strong className={styles.bigScore}>{draft.score??0} <small>/ {draft.maxScore}点</small></strong></div></aside></div>:<form className={`${styles.panel} ${styles.teacherForm} ${styles.courseForm}`} onSubmit={submitCourse}><div className={styles.formTitle}><span className={styles.eyebrow}>NEW COURSE</span><h2>新しい授業を追加</h2><p>追加した授業は課題作成と授業一覧で選択できます。</p></div><label>授業名<input required value={courseName} onChange={(e)=>setCourseName(e.target.value)} placeholder="例：情報システム演習"/></label><div className={styles.formRow}><label>教室<input required value={room} onChange={(e)=>setRoom(e.target.value)} placeholder="例：4号館 201"/></label><label>開講時間<input required value={schedule} onChange={(e)=>setSchedule(e.target.value)} placeholder="例：水曜 3限"/></label></div><div className={styles.publishActions}><span>教師のみが授業を追加できます</span><button type="submit"><PlusIcon/>授業を追加</button></div></form>}</div>;
 }
 
-function TeacherAssignmentForm({ draft, notice, onDraft, onSubmit }: { draft: TaskDraft; notice: string; onDraft: (draft: TaskDraft) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-  const course = courses.find((item) => item.id === draft.courseId)!;
-  return <div className={styles.formLayout}><form className={`${styles.panel} ${styles.teacherForm}`} onSubmit={onSubmit}><div className={styles.formTitle}><span className={styles.eyebrow}>TEACHER VIEW</span><h2>新しい課題を作成</h2><p>公開すると、学生の課題一覧とカレンダーへすぐに反映されます。</p></div>{notice && <div className={styles.successNotice}><CheckIcon />{notice}</div>}<label>課題名<input required value={draft.title} onChange={(event) => onDraft({ ...draft, title: event.target.value })} placeholder="例：第7章 データ分析レポート" /></label><label>授業<select value={draft.courseId} onChange={(event) => onDraft({ ...draft, courseId: event.target.value })}>{courses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><div className={styles.formRow}><label>提出期限<input type="datetime-local" required value={draft.dueAt} onChange={(event) => onDraft({ ...draft, dueAt: event.target.value })} /></label><label>優先度<select value={draft.priority} onChange={(event) => onDraft({ ...draft, priority: event.target.value as TaskDraft["priority"] })}><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label></div><label>課題の説明<textarea rows={5} value={draft.note} onChange={(event) => onDraft({ ...draft, note: event.target.value })} placeholder="提出内容、注意事項、評価基準などを入力" /></label><div className={styles.publishActions}><span>公開先：履修中の学生 32名</span><button type="submit"><PlusIcon />課題を公開する</button></div></form><aside className={styles.previewCard}><span className={styles.eyebrow}>STUDENT PREVIEW</span><h3>学生からの見え方</h3><div className={styles.previewCourse} style={{ background: course.softColor, color: course.color }}>{course.shortName}</div><strong>{draft.title || "課題名がここに表示されます"}</strong><p>{course.name}</p><div><ClockIcon /><span>{draft.dueAt ? formatDueDate(draft.dueAt) : "提出期限を設定"}</span></div><small>{draft.note || "課題の説明がここに表示されます。"}</small></aside></div>;
+function GroupWorkspace({ groups, setGroups, tasks, setTasks, courses, setCourses, currentUser }: { groups: StudyGroup[]; setGroups: React.Dispatch<React.SetStateAction<StudyGroup[]>>; tasks: GroupTask[]; setTasks: React.Dispatch<React.SetStateAction<GroupTask[]>>; courses: Course[]; setCourses: React.Dispatch<React.SetStateAction<Course[]>>; currentUser: UserProfile }) {
+  const [groupId,setGroupId]=useState(groups[0]?.id??""); const [inviteId,setInviteId]=useState(""); const [inviteTarget,setInviteTarget]=useState(`group:${groups[0]?.id??""}`); const [notice,setNotice]=useState(""); const [title,setTitle]=useState(""); const [dueAt,setDueAt]=useState("2026-08-20T18:00"); const [assignees,setAssignees]=useState<string[]>([currentUser.id]); const group=groups.find((item)=>item.id===groupId)??groups[0]; const members=users.filter((user)=>group?.memberIds.includes(user.id));
+  function invite(event:FormEvent<HTMLFormElement>){event.preventDefault();const user=users.find((item)=>item.id===inviteId.trim());if(!user){setNotice("該当するユーザーIDが見つかりません。");return;}if(inviteTarget.startsWith("group:")){const id=inviteTarget.slice(6);setGroups((all)=>all.map((item)=>item.id===id&& !item.memberIds.includes(user.id)?{...item,memberIds:[...item.memberIds,user.id]}:item));setNotice(`${user.name}さんをグループへ招待しました。`);}else{const id=inviteTarget.slice(7);setCourses((all)=>all.map((item)=>item.id===id&&!item.memberIds.includes(user.id)?{...item,memberIds:[...item.memberIds,user.id]}:item));setNotice(`${user.name}さんを授業へ招待しました。`);}setInviteId("");}
+  function addTask(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!title.trim()||!assignees.length)return;setTasks((all)=>[...all,createGroupTask({groupId:group.id,title:title.trim(),dueAt,assigneeIds:assignees})]);setTitle("");setNotice("グループ課題を追加しました。");}
+  function updateProgress(taskId:string,userId:string,value:number){setTasks((all)=>all.map((task)=>task.id===taskId?{...task,progressByUserId:{...task.progressByUserId,[userId]:value}}:task));}
+  return <div className={styles.groupLayout}><aside className={styles.groupRail}><span className={styles.eyebrow}>MY GROUPS</span><h2>参加グループ</h2>{groups.filter((item)=>item.memberIds.includes(currentUser.id)||currentUser.role==="teacher").map((item)=><button key={item.id} className={group.id===item.id?styles.selectedGroup:""} onClick={()=>{setGroupId(item.id);setInviteTarget(`group:${item.id}`)}}><span style={{background:item.color}}/>{item.name}<small>{item.memberIds.length}名</small></button>)}</aside><div className={styles.groupMain}><div className={styles.groupHeader}><div><span className={styles.eyebrow}>GROUP ACTIVITY</span><h2>{group.name}</h2><p>{courses.find((item)=>item.id===group.courseId)?.name}</p></div><div className={styles.memberStack}>{members.map((member)=><Image key={member.id} src={member.avatarUrl} width={34} height={34} alt={member.name}/>)}</div></div>{notice&&<div className={styles.successNotice}>{notice}</div>}<section className={styles.groupSection}><div className={styles.panelHeader}><div><span className={styles.eyebrow}>PROGRESS</span><h2>グループ課題</h2></div></div>{tasks.filter((task)=>task.groupId===group.id).map((task)=><article className={styles.groupTaskCard} key={task.id}><div className={styles.groupTaskTitle}><div><strong>{task.title}</strong><span>{formatDueDate(task.dueAt)} ・ 全体 {averageProgress(task)}%</span></div><div className={styles.progressBar}><span style={{width:`${averageProgress(task)}%`,background:group.color}}/></div></div>{task.assigneeIds.map((id)=>{const member=users.find((user)=>user.id===id)!;const canEdit=id===currentUser.id||currentUser.role==="teacher";return <div className={styles.memberProgress} key={id}><Image src={member.avatarUrl} width={30} height={30} alt=""/><span>{member.name}</span><input type="range" min="0" max="100" step="5" disabled={!canEdit} value={task.progressByUserId[id]??0} onChange={(e)=>updateProgress(task.id,id,Number(e.target.value))}/><strong>{task.progressByUserId[id]??0}%</strong></div>;})}</article>)}</section><div className={styles.groupForms}><form className={styles.compactForm} onSubmit={invite}><h3>IDで招待</h3><label>招待先<select value={inviteTarget} onChange={(e)=>setInviteTarget(e.target.value)}>{groups.map((item)=><option key={item.id} value={`group:${item.id}`}>{item.name}</option>)}{courses.map((item)=><option key={item.id} value={`course:${item.id}`}>{item.name}（授業）</option>)}</select></label><label>ユーザーID<input required value={inviteId} onChange={(e)=>setInviteId(e.target.value)} placeholder="stu-aoki-02"/></label><button type="submit"><UsersIcon/>招待する</button></form><form className={styles.compactForm} onSubmit={addTask}><h3>担当者を選んで課題追加</h3><label>課題名<input required value={title} onChange={(e)=>setTitle(e.target.value)}/></label><label>期限<input type="datetime-local" required value={dueAt} onChange={(e)=>setDueAt(e.target.value)}/></label><div className={styles.memberChecks}>{members.map((member)=><label key={member.id}><input type="checkbox" checked={assignees.includes(member.id)} onChange={(e)=>setAssignees((all)=>e.target.checked?[...all,member.id]:all.filter((id)=>id!==member.id))}/><Image src={member.avatarUrl} width={24} height={24} alt=""/>{member.name}</label>)}</div><button type="submit" disabled={!assignees.length}><PlusIcon/>課題を追加</button></form></div></div></div>;
 }
 
-function SubmissionView({ task, text, onText, onSubmit, onBack }: { task: CourseworkTask; text: string; onText: (text: string) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onBack: () => void }) {
-  const course = courses.find((item) => item.id === task.courseId)!;
-  return <div className={styles.submissionLayout}><section className={styles.assignmentDetail}><button className={styles.backLink} onClick={onBack}>‹ 課題一覧へ戻る</button><div className={styles.detailCourse}><span style={{ color: course.color, background: course.softColor }}>{course.shortName}</span><div><small>{course.name}</small><p>{course.schedule} ・ {course.room}</p></div></div><h2>{task.title}</h2><div className={styles.deadlineBox}><ClockIcon /><div><small>提出期限</small><strong>{formatDueDate(task.dueAt)}</strong></div><span className={getDaysUntil(task.dueAt) <= 2 ? styles.urgent : ""}>{dueLabel(task)}</span></div><h3>課題内容</h3><p className={styles.assignmentNote}>{task.note || "課題の指示に従って提出してください。"}</p></section><form className={styles.submissionForm} onSubmit={onSubmit}><span className={styles.eyebrow}>STUDENT VIEW</span><h2>提出内容</h2>{task.status === "submitted" && <div className={styles.successNotice}><CheckIcon />この課題は提出済みです。再提出すると内容が更新されます。</div>}<label>回答・コメント<textarea required rows={8} value={text} onChange={(event) => onText(event.target.value)} placeholder="回答や担当教員へのコメントを入力してください" /></label><label className={styles.fileDrop}><input type="file" /><PlusIcon /><strong>ファイルを追加</strong><span>PDF、Word、画像ファイル（最大10MB）</span></label><div className={styles.submitActions}><span>提出後も期限までは再提出できます</span><button type="submit"><CheckIcon />{task.status === "submitted" ? "再提出する" : "課題を提出する"}</button></div></form></div>;
-}
+function SubmissionView({ task, course, text, isTeacher, onText, onSubmit, onBack }: { task: CourseworkTask; course: Course; text: string; isTeacher: boolean; onText: (text:string)=>void; onSubmit:(event:FormEvent<HTMLFormElement>)=>void; onBack:()=>void }) { return <div className={styles.submissionLayout}><section className={styles.assignmentDetail}><button className={styles.backLink} onClick={onBack}>‹ 課題一覧へ戻る</button><div className={styles.detailCourse}><span style={{color:course.color,background:course.softColor}}>{course.shortName}</span><div><small>{course.name}</small><p>{course.schedule} ・ {course.room}</p></div></div><h2>{task.title}</h2><div className={styles.deadlineBox}><ClockIcon/><div><small>提出期限</small><strong>{formatDueDate(task.dueAt)}</strong></div><span>{dueLabel(task)}</span></div><div className={styles.scoreDisplay}><span>配点</span><strong>{task.score??"–"}<small> / {task.maxScore}点</small></strong></div><h3>課題内容</h3><p className={styles.assignmentNote}>{task.note}</p></section>{isTeacher?<aside className={styles.teacherReadonly}><IdIcon/><h2>学生提出画面</h2><p>この画面は学生アカウント専用です。ヘッダーの切り替え機能から学生アカウントへ変更すると、提出できます。</p></aside>:<form className={styles.submissionForm} onSubmit={onSubmit}><span className={styles.eyebrow}>STUDENT VIEW</span><h2>提出内容</h2>{task.status==="submitted"&&<div className={styles.successNotice}><CheckIcon/>提出済みです。再提出すると更新されます。</div>}<label>回答・コメント<textarea required rows={8} value={text} onChange={(e)=>onText(e.target.value)}/></label><label className={styles.fileDrop}><input type="file"/><PlusIcon/><strong>ファイルを追加</strong><span>PDF、Word、画像ファイル（最大10MB）</span></label><div className={styles.submitActions}><span>期限までは再提出できます</span><button type="submit"><CheckIcon/>{task.status==="submitted"?"再提出":"課題を提出"}</button></div></form>}</div>; }
