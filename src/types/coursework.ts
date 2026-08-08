@@ -74,4 +74,5 @@ export type DashboardData = {
   tasks: CourseworkTask[];
   groups: StudyGroup[];
   groupTasks: GroupTask[];
+  friends: UserProfile[];
 };

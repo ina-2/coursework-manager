@@ -66,7 +66,10 @@ Coursework Manager は大学の授業・課題・提出状況を管理するた�
 - [x] グループ予定のカレンダー絞り込み
 - [x] メールアドレス・パスワードによるログイン
 - [x] HTTP-only Cookieによるサーバーセッション
-- [x] SQLiteによるユーザー間の共有データ
+- [x] PostgreSQLによる複数ユーザー間の共有データ
+- [x] SQLマイグレーション・SQLiteデータ移行
+- [x] メールアドレスによる新規登録と自動ID発行
+- [x] 知り合い・ID検索からの授業／グループ招待
 - [x] サーバー側の授業・課題・グループ権限チェック
 - [x] 所属授業・グループに応じたデータ分離
 - [ ] 機能改善
@@ -78,7 +81,14 @@ Coursework Manager は大学の授業・課題・提出状況を管理するた�
 | 学生 | `student@example.com` | `Student123!` |
 | 教師 | `teacher@example.com` | `Teacher123!` |
 
-初回起動時に `data/coursework.db` が自動作成されます。このファイルはGit管理されません。
+## 起動手順
+
+1. `.env.example` を `.env.local` にコピーします。
+2. `docker compose up -d postgres` でPostgreSQLを起動します。
+3. `npm run db:setup` でマイグレーションとデモデータ投入を行います。
+4. `npm run dev` でアプリを起動します。
+
+既存SQLiteのデータを移す場合は、空のPostgreSQLへマイグレーションした後に `SQLITE_PATH=data/coursework.db npm run db:import:sqlite` を実行します。詳しくは `docs/database_migration.md` を参照してください。
 
 ## 複数ユーザー構成
 
@@ -88,7 +98,7 @@ Coursework Manager は大学の授業・課題・提出状況を管理するた�
 - 教師は自分が担当する授業だけを更新可能
 - 画面の表示制御だけでなく、すべての更新APIで権限を再確認
 
-現在のSQLite構成は、単一サーバーや学内サーバーでの運用を想定しています。複数サーバーへ展開する場合は、PostgreSQLなどの共有データベースへ移行してください。
+接続はコネクションプールを利用し、複数のアプリケーションサーバーから同じPostgreSQLを共有できます。更新が複数テーブルにまたがる処理はトランザクション内で行います。
 
 ---
 

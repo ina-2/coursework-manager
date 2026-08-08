@@ -81,11 +81,12 @@ utils/
 
 ### データベース
 
-- 開発・単一サーバー運用ではNode.js標準SQLiteを使用する
+- PostgreSQLを共有データベースとして使用し、接続はプールで再利用する
 - `courses.teacher_id` で授業の所有教師を特定する
 - `course_members` と `group_members` でユーザーごとの閲覧範囲を決定する
 - 課題本体と学生ごとの提出情報は `tasks` / `submissions` に分離する
-- 複数サーバー運用時はPostgreSQLなどの共有DBへ移行する
+- `migrations/` の連番SQLと `schema_migrations` で変更履歴を管理する
+- 複数テーブル更新は同じ接続上のトランザクションで行う
 
 ### API
 

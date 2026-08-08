@@ -6,5 +6,5 @@ import { getDashboardData } from "@/server/data-access";
 export default async function Home() {
   const user = await getCurrentUser();
   if (!user) return <LoginScreen />;
-  return <CourseworkDashboard initialData={getDashboardData(user)} />;
+  return <CourseworkDashboard initialData={await getDashboardData(user)} />;
 }
