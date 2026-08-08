@@ -1,36 +1,71 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Coursework Manager
 
-## Getting Started
+## 概要
 
-First, run the development server:
+Coursework Manager は大学の授業・課題・提出状況を管理するためのアプリケーションです。
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+このプロジェクトは、一度作開発したアプリケーションを再現し、それを土台として機能追加や改善を行うことを目的としています。
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 開発目的
+- Gitや開発自体に慣れる
+- Next.js・TypeScriptを用いた開発を行う
+- AIを活用した開発フローを身につける
+- 保守しやすい設計を学ぶ
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## 主な機能（予定）
 
-To learn more about Next.js, take a look at the following resources:
+- 授業管理
+- 課題管理
+- 提出状況管理
+- 提出期限管理
+- 検索・並び替え
+- グループ活動での状況管理
+- 予定の追加
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 使用技術
 
-## Deploy on Vercel
+- Next.js
+- React
+- TypeScript
+- Tailwind CSS
+- App Router
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 開発環境
+
+- VS Code
+- Git
+- GitHub
+- GitHub Copilot
+- AIを活用した開発
+
+---
+
+## 開発状況
+
+- [x] Next.js環境構築
+- [ ] 基本画面作成
+- [ ] 課題一覧
+- [ ] 課題追加
+- [ ] 提出管理
+- [ ] UI改善
+- [ ] 機能改善
+
+---
+
+## ドキュメント
+
+詳細は docs フォルダを参照してください。
+
+- specification.md
+- architecture.md
+- ai_rules.md
+- development_log.md
+- ideas.md
