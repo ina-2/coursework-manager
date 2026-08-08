@@ -66,3 +66,12 @@ export type StudyGroup = {
   color: string;
   memberIds: string[];
 };
+
+export type DashboardData = {
+  currentUser: UserProfile;
+  users: UserProfile[];
+  courses: Course[];
+  tasks: CourseworkTask[];
+  groups: StudyGroup[];
+  groupTasks: GroupTask[];
+};

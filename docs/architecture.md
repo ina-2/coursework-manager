@@ -61,3 +61,33 @@ utils/
 ## 保守性
 
 処理は責務ごとに分割し、小さく保守しやすい構成を目指す。
+
+---
+
+## 複数ユーザー対応
+
+### 認証
+
+- `src/server/auth.ts` がログイン、セッション作成、現在ユーザーの特定を担当する
+- パスワードの平文保存は禁止し、scryptによるハッシュを保存する
+- セッションCookieはHTTP-only、SameSite=Laxとする
+
+### データアクセス
+
+- `src/server/data-access.ts` をサーバー専用のData Access Layerとする
+- 画面から送信されたroleやuserIdを権限判定に使用しない
+- セッションから取得したユーザーを基準に、授業・課題・グループへのアクセスを判定する
+- クライアントには表示に必要なDTOだけを返す
+
+### データベース
+
+- 開発・単一サーバー運用ではNode.js標準SQLiteを使用する
+- `courses.teacher_id` で授業の所有教師を特定する
+- `course_members` と `group_members` でユーザーごとの閲覧範囲を決定する
+- 課題本体と学生ごとの提出情報は `tasks` / `submissions` に分離する
+- 複数サーバー運用時はPostgreSQLなどの共有DBへ移行する
+
+### API
+
+- Route Handlerは入力検証後にData Access Layerを呼び出す
+- 更新処理では表示上の権限に頼らず、サーバー側で必ず再認可する

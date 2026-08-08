@@ -1,0 +1,2 @@
+import { requireUser } from "@/server/auth"; import { findVisibleProfile } from "@/server/data-access"; import { apiError } from "@/server/http";
+export async function GET(_request:Request,context:RouteContext<"/api/users/[id]">){try{const user=await requireUser();const {id}=await context.params;const profile=findVisibleProfile(user,id);return profile?Response.json(profile):Response.json({error:"NOT_FOUND"},{status:404});}catch(error){return apiError(error);}}

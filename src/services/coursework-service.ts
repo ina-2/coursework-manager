@@ -1,13 +1,4 @@
-import type { Course, CourseworkTask, TaskDraft } from "@/types/coursework";
-
-export function createTask(draft: TaskDraft): CourseworkTask {
-  return {
-    ...draft,
-    id: crypto.randomUUID(),
-    status: "todo",
-    createdAt: new Date().toISOString(),
-  };
-}
+import type { Course, CourseworkTask } from "@/types/coursework";
 
 export function sortByDueDate(tasks: CourseworkTask[]) {
   return [...tasks].sort(
