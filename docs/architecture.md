@@ -87,8 +87,12 @@ utils/
 - `course_members` と `group_members` でユーザーごとの閲覧範囲を決定する
 - `study_groups.created_by` でグループ作成者を保持し、教師画面には教師自身が作成した管理グループだけを表示する
 - 課題本体と学生ごとの提出情報は `tasks` / `submissions` に分離する
-- 提出ファイルは `submission_files` に最大5MBの `bytea` として保存し、提出コメントと同じ外部キーで管理する
+- 課題の満点は `tasks.max_score`、学生ごとの獲得点は `submissions.score` に保存する
+- `submissions.reviewed_at` と `reviewed_by` でレビュー完了日時・担当教師を記録し、再提出時は点数とレビュー状態を解除する
+- 提出一覧を学生へ返す場合、他の学生の `score` とレビュー状態はDTOから除外する
+- 提出ファイルは `submission_files` に1件最大5MBの `bytea` として複数保存し、提出コメントと同じ外部キーで管理する。APIでは最大10件・合計25MBも検証する
 - ファイルのダウンロード時も、担当教師または同じ授業の履修者であることをサーバー側で再検証する
+- 個人予定は `calendar_events` にユーザーID、開始・終了日時、場所を保存し、本人のdashboard DTOだけへ返す
 - `migrations/` の連番SQLと `schema_migrations` で変更履歴を管理する
 - 複数テーブル更新は同じ接続上のトランザクションで行う
 

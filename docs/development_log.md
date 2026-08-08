@@ -44,3 +44,12 @@
 - request_005 follow-up: 教師・学生のdashboard DTOを判別可能なUnion型へ分離
 - request_005 follow-up: 教師専用の管理ホーム、公開課題、担当授業、提出状況、管理グループ画面を実装
 - request_005 follow-up: 学生用課題状態を教師データから除外し、グループ作成者による表示分離を追加
+- grading follow-up: 課題作成時の配点を満点だけに変更し、学生ごとの提出レビュー・採点を追加
+- grading follow-up: 再提出時のレビュー解除と、採点結果を本人・担当教師だけに限定するデータ分離を追加
+- grading follow-up: 作成フォームのプレビューを、既存の公開課題・担当授業一覧へ変更
+- calendar/files follow-up: 提出を最大10件の複数ファイルへ対応し、名前・サイズ・ブラウザ表示リンクを追加
+- calendar/files follow-up: 学生ホームの獲得点カードをレビュー済み課題数へ変更し、教師側の点数表記を簡潔化
+- calendar/files follow-up: グループ限定カレンダーに個人課題が残る問題を修正
+- calendar/files follow-up: 日付ごとの開始・終了時刻付き個人予定の追加・削除と、青い予定マーカーを追加
+- calendar/files follow-up: カレンダーの各日付へ種類を横断して3件まで表示し、超過分を `+件数` で表示
+- calendar/files follow-up: 学生ホームのレビュー済み課題カードを削除し、主要3項目に整理

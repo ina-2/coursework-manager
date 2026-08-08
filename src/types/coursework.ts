@@ -30,16 +30,16 @@ export type CourseworkTask = {
 
 export type TaskDraft = Pick<
   CourseworkTask,
-  "title" | "courseId" | "dueAt" | "score" | "maxScore" | "note"
+  "title" | "courseId" | "dueAt" | "maxScore" | "note"
 >;
 
 export type CalendarEvent = {
   id: string;
   title: string;
-  courseId: string;
+  courseId?: string;
   startsAt: string;
   endsAt: string;
-  location: string;
+  location?: string;
 };
 
 export type UserProfile = {
@@ -80,6 +80,7 @@ export type TaskSubmission = {
   text: string;
   score?: number;
   submittedAt: string;
+  reviewedAt?: string;
   files: SubmissionFile[];
 };
 
@@ -89,6 +90,7 @@ type DashboardBase = {
   groupTasks: GroupTask[];
   friends: UserProfile[];
   submissions: TaskSubmission[];
+  calendarEvents: CalendarEvent[];
 };
 
 export type StudentDashboardData = DashboardBase & {
@@ -98,8 +100,9 @@ export type StudentDashboardData = DashboardBase & {
   groups: StudyGroup[];
 };
 
-export type TeacherAssignment = Omit<CourseworkTask,"status"|"submissionText"|"submittedAt"> & {
+export type TeacherAssignment = Omit<CourseworkTask,"status"|"score"|"submissionText"|"submittedAt"> & {
   submissionCount: number;
+  reviewedCount: number;
 };
 
 export type TeacherDashboardData = DashboardBase & {

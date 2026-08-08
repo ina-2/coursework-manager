@@ -14,9 +14,9 @@ try{
     for(const course of courses)await client.query("INSERT INTO courses VALUES($1,$2,$3,$4,$5,$6,$7,'tch-sato-01')",course);
     const membership={"data-science":["stu-inagaki-01","stu-aoki-02","stu-kato-03","stu-mori-04"],"web-design":["stu-inagaki-01","stu-aoki-02","stu-kato-03"],economics:["stu-inagaki-01","stu-kato-03"],english:["stu-inagaki-01","stu-mori-04"]};
     for(const[course,members]of Object.entries(membership))for(const id of members)await client.query("INSERT INTO course_members VALUES($1,$2)",[course,id]);
-    const tasks=[["task-ds-report","データ可視化レポート","data-science","2026-08-11T23:59:00+09:00",100,82,"公開データを使って考察してください。"],["task-web-prototype","Webプロトタイプ提出","web-design","2026-08-15T23:59:00+09:00",100,90,"レスポンシブ画面を提出してください。"],["task-econ","需要曲線の演習","economics","2026-08-18T18:00:00+09:00",50,45,"演習問題1〜5を解答してください。"]];
-    for(const task of tasks)await client.query("INSERT INTO tasks(id,title,course_id,creator_id,due_at,max_score,default_score,note) VALUES($1,$2,$3,'tch-sato-01',$4,$5,$6,$7)",task);
-    await client.query("INSERT INTO submissions(task_id,user_id,text,score,submitted_at) VALUES('task-web-prototype','stu-inagaki-01','プロトタイプを提出します。',88,'2026-08-07T15:00:00+09:00')");
+    const tasks=[["task-ds-report","データ可視化レポート","data-science","2026-08-11T23:59:00+09:00",100,"公開データを使って考察してください。"],["task-web-prototype","Webプロトタイプ提出","web-design","2026-08-15T23:59:00+09:00",100,"レスポンシブ画面を提出してください。"],["task-econ","需要曲線の演習","economics","2026-08-18T18:00:00+09:00",50,"演習問題1〜5を解答してください。"]];
+    for(const task of tasks)await client.query("INSERT INTO tasks(id,title,course_id,creator_id,due_at,max_score,note) VALUES($1,$2,$3,'tch-sato-01',$4,$5,$6)",task);
+    await client.query("INSERT INTO submissions(task_id,user_id,text,submitted_at) VALUES('task-web-prototype','stu-inagaki-01','プロトタイプを提出します。','2026-08-07T15:00:00+09:00')");
     await client.query("INSERT INTO study_groups(id,name,course_id,color,created_by) VALUES('group-data-lab','データ分析ラボ','data-science','#337a69','stu-inagaki-01'),('group-web-team','UI改善チーム','web-design','#d27956','stu-aoki-02')");
     for(const id of ["stu-inagaki-01","stu-aoki-02","stu-kato-03"])await client.query("INSERT INTO group_members VALUES('group-data-lab',$1)",[id]);
     for(const id of ["stu-inagaki-01","stu-aoki-02"])await client.query("INSERT INTO group_members VALUES('group-web-team',$1)",[id]);
