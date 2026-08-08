@@ -1,0 +1,3 @@
+import {describe,expect,it} from"vitest";
+import {formatFileSize,MAX_SUBMISSION_FILE_SIZE,normalizeFilename,validateSubmission}from"./submission-service";
+describe("submission service",()=>{it("requires a comment or file",()=>expect(validateSubmission("",0)).toBe("ANSWER_REQUIRED"));it("accepts a file without comment",()=>expect(validateSubmission("",1024)).toBeNull());it("rejects files over 5MB",()=>expect(validateSubmission("comment",MAX_SUBMISSION_FILE_SIZE+1)).toBe("FILE_TOO_LARGE"));it("normalizes unsafe and long filenames",()=>expect(normalizeFilename(`${"a".repeat(260)}\r\n.pdf`)).toHaveLength(255));it("formats file size for display",()=>expect(formatFileSize(1536)).toBe("2 KB"));});

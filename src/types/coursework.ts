@@ -67,12 +67,46 @@ export type StudyGroup = {
   memberIds: string[];
 };
 
-export type DashboardData = {
+export type SubmissionFile = {
+  id: string;
+  name: string;
+  contentType: string;
+  size: number;
+};
+
+export type TaskSubmission = {
+  taskId: string;
+  userId: string;
+  text: string;
+  score?: number;
+  submittedAt: string;
+  files: SubmissionFile[];
+};
+
+type DashboardBase = {
   currentUser: UserProfile;
-  users: UserProfile[];
   courses: Course[];
-  tasks: CourseworkTask[];
-  groups: StudyGroup[];
   groupTasks: GroupTask[];
   friends: UserProfile[];
+  submissions: TaskSubmission[];
 };
+
+export type StudentDashboardData = DashboardBase & {
+  kind: "student";
+  users: UserProfile[];
+  tasks: CourseworkTask[];
+  groups: StudyGroup[];
+};
+
+export type TeacherAssignment = Omit<CourseworkTask,"status"|"submissionText"|"submittedAt"> & {
+  submissionCount: number;
+};
+
+export type TeacherDashboardData = DashboardBase & {
+  kind: "teacher";
+  students: UserProfile[];
+  assignments: TeacherAssignment[];
+  managedGroups: StudyGroup[];
+};
+
+export type DashboardData = StudentDashboardData | TeacherDashboardData;

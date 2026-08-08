@@ -7,6 +7,10 @@
 - `scripts/seed.mjs`: 空DBにデモユーザー、授業、課題、グループを投入します。
 - `scripts/import-sqlite.mjs`: request_003までのSQLiteデータをPostgreSQLへコピーします。
 
+`0003_submission_files.sql` は提出ファイル本体・ファイル名・Content-Type・サイズを保存する `submission_files` を追加します。ファイルは提出レコードを削除すると連動して削除され、1ファイル5MBを上限とします。
+
+`0004_group_ownership.sql` は `study_groups.created_by` を追加します。既存グループは参加学生を作成者として補完し、教師画面へ学生作成グループが混在しないようにします。
+
 ## 新規環境
 
 ```bash

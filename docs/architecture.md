@@ -78,13 +78,17 @@ utils/
 - 画面から送信されたroleやuserIdを権限判定に使用しない
 - セッションから取得したユーザーを基準に、授業・課題・グループへのアクセスを判定する
 - クライアントには表示に必要なDTOだけを返す
+- dashboard DTOは `kind` を判別子とする教師用・学生用のUnion型に分け、教師用レスポンスへ学生用の `tasks`・`groups`・`users` を含めない
 
 ### データベース
 
 - PostgreSQLを共有データベースとして使用し、接続はプールで再利用する
 - `courses.teacher_id` で授業の所有教師を特定する
 - `course_members` と `group_members` でユーザーごとの閲覧範囲を決定する
+- `study_groups.created_by` でグループ作成者を保持し、教師画面には教師自身が作成した管理グループだけを表示する
 - 課題本体と学生ごとの提出情報は `tasks` / `submissions` に分離する
+- 提出ファイルは `submission_files` に最大5MBの `bytea` として保存し、提出コメントと同じ外部キーで管理する
+- ファイルのダウンロード時も、担当教師または同じ授業の履修者であることをサーバー側で再検証する
 - `migrations/` の連番SQLと `schema_migrations` で変更履歴を管理する
 - 複数テーブル更新は同じ接続上のトランザクションで行う
 
