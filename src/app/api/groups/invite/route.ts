@@ -1,0 +1,2 @@
+import { requireUser } from "@/server/auth"; import { addGroupMember } from "@/server/data-access"; import { apiError } from "@/server/http";
+export async function POST(request:Request){try{const user=await requireUser();const body=await request.json()as{groupId:string;studentId:string};await addGroupMember(user,body.groupId,body.studentId);return Response.json({ok:true});}catch(error){return apiError(error);}}
