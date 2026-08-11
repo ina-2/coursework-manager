@@ -3,6 +3,8 @@ name: Verify
 on:
   pull_request:
   push:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -10,6 +12,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17-alpine
@@ -40,6 +43,7 @@ jobs:
       - name: Mark isolated integration database
         run: npm run db:test:mark
       - name: Integration verification
+        timeout-minutes: 10
         run: npm run verify:integration
       - name: Production build
         run: npm run verify:build
