@@ -15,5 +15,24 @@ services:
       timeout: 3s
       retries: 15
 
+  postgres-test:
+    image: postgres:17-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_DB: coursework_test
+      POSTGRES_USER: coursework_test
+      POSTGRES_PASSWORD: coursework_test
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./scripts/init-test-database.sql:/docker-entrypoint-initdb.d/001-test-marker.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coursework_test -d coursework_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
 volumes:
   coursework_postgres:

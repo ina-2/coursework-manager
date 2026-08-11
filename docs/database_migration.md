@@ -4,7 +4,8 @@
 
 - `migrations/`: 連番のSQL。適用済みファイル名は `schema_migrations` に保存されます。
 - `scripts/migrate.mjs`: 未適用SQLを名前順に、1ファイル1トランザクションで適用します。
-- `scripts/seed.mjs`: 空DBにデモユーザー、授業、課題、グループを投入します。
+- `scripts/seed.mjs`: 明示許可された非本番環境の空DBだけにデモユーザー、授業、課題、グループを投入します。
+- `scripts/bootstrap-admin.mjs`: 環境変数から初期adminを1回だけ作成します。
 - `scripts/import-sqlite.mjs`: request_003までのSQLiteデータをPostgreSQLへコピーします。
 
 `0003_submission_files.sql` は提出ファイル本体・ファイル名・Content-Type・サイズを保存する `submission_files` を追加します。ファイルは提出レコードを削除すると連動して削除され、1ファイル5MBを上限とします。
@@ -21,10 +22,13 @@
 cp .env.example .env.local
 docker compose up -d postgres
 npm run db:setup
+npm run db:bootstrap-admin
 npm run dev
 ```
 
-本番環境では `DATABASE_URL` をPostgreSQL提供元の接続文字列に設定し、アプリのデプロイ前に `npm run db:migrate` を一度実行します。seedは開発用なので本番では実行しません。
+`db:setup` はマイグレーションだけを行います。初期adminを作る場合は `BOOTSTRAP_ADMIN_EMAIL`、`BOOTSTRAP_ADMIN_PASSWORD`、`BOOTSTRAP_ADMIN_NAME` を安全な環境変数として設定してから `db:bootstrap-admin` を1回だけ実行します。
+
+デモデータは `NODE_ENV=development ALLOW_DEMO_SEED=true npm run db:seed:demo` でのみ投入できます。`NODE_ENV=production` では明示許可があっても拒否されます。本番環境では `DATABASE_URL` をPostgreSQL提供元の接続文字列に設定し、アプリのデプロイ前に `npm run db:migrate` を実行してください。
 
 ## SQLiteから移行
 

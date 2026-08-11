@@ -1,5 +1,7 @@
 import { randomBytes,scryptSync } from "node:crypto";
 import pg from "pg";
+import { assertDemoSeedAllowed } from "./demo-seed-safety.mjs";
+assertDemoSeedAllowed();
 const connectionString=process.env.DATABASE_URL??"postgresql://coursework:coursework@localhost:5432/coursework";const client=new pg.Client({connectionString});
 function hash(password){const salt=randomBytes(16).toString("hex");return`${salt}:${scryptSync(password,salt,64).toString("hex")}`;}
 await client.connect();
@@ -8,7 +10,7 @@ try{
   if(count){console.log("seed skipped: users already exist");}
   else{
     await client.query("BEGIN");
-    const users=[["stu-inagaki-01","student@example.com","Student123!","稲垣 俊介","student","/avatars/student.svg","Web開発とデータ分析を勉強しています。"],["tch-sato-01","teacher@example.com","Teacher123!","佐藤 美咲","teacher","/avatars/teacher.svg","情報科学科でWebデザインを担当しています。"],["stu-aoki-02","aoki@example.com","Password123!","青木 葵","student","/avatars/member-a.svg","UIデザインが好きです。"],["stu-kato-03","kato@example.com","Password123!","加藤 蓮","student","/avatars/member-b.svg","統計とプログラミングを学習中です。"],["stu-mori-04","mori@example.com","Password123!","森 結衣","student","/avatars/member-c.svg","英語プレゼンを頑張っています。"]];
+    const users=[["adm-school-01","admin@example.com","Admin123!","学校 管理者","admin","/avatars/teacher.svg","学校アカウントと教師招待を管理します。"],["stu-inagaki-01","student@example.com","Student123!","稲垣 俊介","student","/avatars/student.svg","Web開発とデータ分析を勉強しています。"],["tch-sato-01","teacher@example.com","Teacher123!","佐藤 美咲","teacher","/avatars/teacher.svg","情報科学科でWebデザインを担当しています。"],["stu-aoki-02","aoki@example.com","Password123!","青木 葵","student","/avatars/member-a.svg","UIデザインが好きです。"],["stu-kato-03","kato@example.com","Password123!","加藤 蓮","student","/avatars/member-b.svg","統計とプログラミングを学習中です。"],["stu-mori-04","mori@example.com","Password123!","森 結衣","student","/avatars/member-c.svg","英語プレゼンを頑張っています。"]];
     for(const user of users)await client.query("INSERT INTO users(id,email,password_hash,name,role,avatar_url,bio) VALUES($1,$2,$3,$4,$5,$6,$7)",[user[0],user[1],hash(user[2]),...user.slice(3)]);
     const courses=[["data-science","データサイエンス概論","DS","#337a69","#dff1eb","3号館 301","月曜 2限"],["web-design","Webデザイン演習","WD","#d27956","#f9e9df","情報演習室 B","火曜 3限"],["economics","ミクロ経済学","ME","#687cb0","#e7eaf6","講義棟 204","木曜 1限"],["english","Academic English","AE","#a06992","#f2e5ef","2号館 105","金曜 2限"]];
     for(const course of courses)await client.query("INSERT INTO courses VALUES($1,$2,$3,$4,$5,$6,$7,'tch-sato-01')",course);

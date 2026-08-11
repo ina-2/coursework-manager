@@ -1,4 +1,5 @@
 import type { Course, CourseworkTask } from "@/types/coursework";
+import { SCHOOL_TIME_ZONE, tokyoCalendarDayDifference } from "./date-time-service";
 
 export function sortByDueDate(tasks: CourseworkTask[]) {
   return [...tasks].sort(
@@ -33,15 +34,23 @@ export function filterTasks(
   });
 }
 
-export function getDaysUntil(dueAt: string, now = new Date("2026-08-08T00:00:00+09:00")) {
-  const diff = parseTaskDate(dueAt).getTime() - now.getTime();
-  return Math.ceil(diff / (1000 * 60 * 60 * 24));
+export function getDaysUntil(dueAt: string, now = new Date()) {
+  return tokyoCalendarDayDifference(parseTaskDate(dueAt), now);
+}
+
+export function formatDeadlineLabel(dueAt: string, now = new Date()) {
+  const due = parseTaskDate(dueAt);
+  const days = getDaysUntil(dueAt, now);
+  if (now.getTime() > due.getTime()) return days < 0 ? `${Math.abs(days)}日超過` : "期限切れ";
+  if (days === 0) return "今日締切";
+  if (days === 1) return "明日締切";
+  return `あと${days}日`;
 }
 
 export function formatDueDate(dueAt: string) {
   const date = parseTaskDate(dueAt);
   return new Intl.DateTimeFormat("ja-JP", {
-    timeZone: "Asia/Tokyo",
+    timeZone: SCHOOL_TIME_ZONE,
     month: "numeric",
     day: "numeric",
     weekday: "short",

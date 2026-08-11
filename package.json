@@ -9,9 +9,16 @@
     "lint": "eslint",
     "test": "vitest",
     "test:run": "vitest run",
+    "test:integration:submissions": "node scripts/test-submission-permissions.mjs",
+    "verify:fast": "node scripts/verify-fast.mjs",
+    "verify:integration": "node scripts/verify-integration.mjs",
+    "verify:integration:docker": "node scripts/verify-integration-docker.mjs",
+    "verify:build": "next build --webpack",
+    "db:test:mark": "node scripts/mark-test-database.mjs",
     "db:migrate": "node scripts/migrate.mjs",
-    "db:seed": "node scripts/seed.mjs",
-    "db:setup": "npm run db:migrate && npm run db:seed",
+    "db:seed:demo": "node scripts/seed.mjs",
+    "db:bootstrap-admin": "node scripts/bootstrap-admin.mjs",
+    "db:setup": "npm run db:migrate",
     "db:import:sqlite": "node scripts/import-sqlite.mjs"
   },
   "dependencies": {

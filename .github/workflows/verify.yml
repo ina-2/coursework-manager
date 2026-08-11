@@ -1,0 +1,45 @@
+name: Verify
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: coursework_test
+          POSTGRES_USER: coursework_test
+          POSTGRES_PASSWORD: coursework_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U coursework_test -d coursework_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgresql://coursework_test:coursework_test@127.0.0.1:5432/coursework_test
+      DATABASE_URL: postgresql://coursework_test:coursework_test@127.0.0.1:5432/coursework_test
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Fast verification
+        run: npm run verify:fast
+      - name: Mark isolated integration database
+        run: npm run db:test:mark
+      - name: Integration verification
+        run: npm run verify:integration
+      - name: Production build
+        run: npm run verify:build
