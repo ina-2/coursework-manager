@@ -1,6 +1,6 @@
 export type TaskStatus = "todo" | "submitted";
 export type TaskPriority = "high" | "medium" | "low";
-export type UserRole = "student" | "teacher";
+export type UserRole = "student" | "teacher" | "admin";
 
 export type Course = {
   id: string;
